@@ -1,0 +1,833 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>2D Physics Sandbox — Objects and stuff</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --panel-w: 320px;
+      --panel-bg: rgba(20,20,20,0.95);
+      --accent: #3aa3ff;
+      --muted: #9aa7b9;
+      --bg: #0f1113;
+      --spawn-green: #28c76f;
+      --delete-red: #ff5252;
+    }
+    html,body{height:100%;margin:0;background:var(--bg);color:#ddd;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial;display:flex;overflow:hidden;}
+    /* Sidebar */
+    #gui{width:var(--panel-w);min-width:220px;background:var(--panel-bg);padding:12px;box-sizing:border-box;height:100vh;display:flex;flex-direction:column;gap:10px;box-shadow:0 8px 30px rgba(0,0,0,0.6);}
+    #guiHeader{display:flex;align-items:center;gap:8px;}
+    #gui h3{margin:0;font-size:16px;color:#fff;}
+    #guiContent{overflow:auto;padding-right:6px;display:flex;flex-direction:column;gap:8px;}
+    label{font-size:12px;color:var(--muted);margin:6px 0 4px;display:block;}
+    select,button,input[type=number],input[type=range]{width:100%;box-sizing:border-box;}
+    select,button{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:#0b0c0d;color:#fff;cursor:pointer;}
+    input[type=number]{padding:6px;border-radius:6px;background:#0b0c0d;color:#fff;border:1px solid rgba(255,255,255,0.04);}
+    input[type=range]{appearance:none;height:6px;background:rgba(255,255,255,0.06);border-radius:6px;}
+    .row{display:flex;gap:8px;align-items:center;}
+    .flex{display:flex;gap:8px;}
+    button.primary{background:linear-gradient(90deg,var(--accent),#2fb1ff);border:0;color:#001827;font-weight:700;}
+    .muted{color:var(--muted);font-size:12px;}
+    #spawnModeBtn.active{background:linear-gradient(90deg,var(--spawn-green),#23b95e);color:#02220f;border:0;font-weight:700;box-shadow:0 6px 18px rgba(34,180,95,0.12);}
+    #deleteBtn.active{background:linear-gradient(90deg,var(--delete-red),#e34e4e);color:#fff;border:0;font-weight:700;box-shadow:0 6px 18px rgba(235,62,62,0.12);}
+    /* Color button */
+    #colorRow{display:flex;gap:8px;align-items:center;position:relative;}
+    #colorBtn{height:40px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-weight:600;font-family:ui-monospace,Menlo,Monaco,"Roboto Mono",monospace;min-width:90px;}
+    #colorBtn .hex{padding:6px 10px;border-radius:6px;background:rgba(0,0,0,0.14);color:#fff;}
+    #colorInput{position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;}
+    /* Hex modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:9999;}
+    .modal{background:#0b0c0d;border-radius:10px;padding:16px;width:320px;max-width:90%;box-shadow:0 8px 30px rgba(0,0,0,0.6);color:#fff;}
+    .modal h4{margin:0 0 8px;font-size:14px;}
+    .modal .row{margin-bottom:8px;}
+    .modal input[type=text]{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:#081016;color:#fff;font-family:ui-monospace,Menlo,Monaco,"Roboto Mono",monospace;}
+    .modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;}
+    .modal .error{color:#ff8b8b;font-size:12px;margin-top:6px;display:none;}
+    /* iro modal (spectrum) */
+    #iroBackdrop{position:fixed;inset:0;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:10000;}
+    #iroModal{background:#0b0c0d;padding:12px;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,0.6);color:#fff;width:360px;max-width:94%;}
+    #iroContainer{width:320px;height:240px;margin:8px auto 0;}
+    /* canvas region */
+    #canvasWrap{position:relative;flex:1;display:block;}
+    canvas{display:block;width:100%;height:100%;background:transparent;}
+    #overlay{position:absolute;left:0;top:0;z-index:2;pointer-events:none;}
+    /* scrollbar */
+    #guiContent::-webkit-scrollbar{width:8px;}
+    #guiContent::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.06);border-radius:4px;}
+    @media (max-width:900px){#gui{width:260px;}}
+  </style>
+</head>
+<body>
+  <div id="gui">
+    <div id="guiHeader"><h3>Objects and stuff</h3></div>
+    <div id="guiContent">
+      <label>Object Type</label>
+      <select id="objType">
+        <option value="box">Box</option>
+        <option value="circle">Circle</option>
+        <option value="triangle">Triangle</option>
+        <option value="plank">Plank</option>
+        <option value="staticBox">Fixed Box (no physics)</option>
+        <option value="rope">Rope</option>
+        <option value="gun">Gun</option>
+      </select>
+
+      <div id="boxProps">
+        <label>Width / Height</label>
+        <div class="row"><input id="boxW" type="number" min="8" max="400" value="64"><input id="boxH" type="number" min="8" max="400" value="48"></div>
+        <label>Density</label><input id="boxDensity" type="range" min="0.0005" max="0.02" step="0.0005" value="0.0012">
+        <label>Friction</label><input id="boxFriction" type="range" min="0" max="1" step="0.01" value="0.6">
+        <label>Restitution</label><input id="boxRest" type="range" min="0" max="1" step="0.01" value="0.05">
+      </div>
+
+      <div id="circleProps" style="display:none;">
+        <label>Radius</label><input id="circleR" type="number" min="4" max="200" value="28">
+        <label>Density</label><input id="circleDensity" type="range" min="0.0005" max="0.02" step="0.0005" value="0.0012">
+        <label>Friction</label><input id="circleFriction" type="range" min="0" max="1" step="0.01" value="0.02">
+        <label>Restitution</label><input id="circleRest" type="range" min="0" max="1" step="0.01" value="0.25">
+      </div>
+
+      <div id="ropeProps" style="display:none;">
+        <label>Segments</label><input id="ropeSeg" type="number" min="2" max="18" value="6">
+        <label>Segment Length</label><input id="ropeLen" type="number" min="20" max="180" value="80">
+        <label>Thickness</label><input id="ropeThick" type="number" min="2" max="24" value="10">
+        <label>Stiffness</label><input id="ropeStiff" type="range" min="0.1" max="1.0" step="0.05" value="0.95">
+      </div>
+
+      <div id="gunProps" style="display:none;">
+        <label>Density</label><input id="gunDensity" type="range" min="0.001" max="0.02" step="0.001" value="0.006">
+        <label>Firing Rate (ms)</label><input id="gunRate" type="number" min="40" max="1000" value="150">
+        <label>Bullet Speed</label><input id="gunSpeed" type="number" min="6" max="120" value="28">
+      </div>
+
+      <label>Color</label>
+      <div id="colorRow">
+        <button id="colorBtn"><div class="hex" id="colorHex">#6FB8FF</div></button>
+        <input id="colorInput" type="color" value="#6fb8ff" aria-label="Pick color">
+      </div>
+
+      <div class="row" style="margin-top:6px;">
+        <button id="spawnBtn" class="primary">Spawn</button>
+        <button id="clearBtn">Clear All</button>
+      </div>
+
+      <div class="flex">
+        <button id="spawnModeBtn" title="Toggle spawn-on-press">Spawn Mode</button>
+        <button id="deleteBtn" title="Toggle delete mode">Delete Mode</button>
+      </div>
+
+      <label>Simulation Speed</label>
+      <div class="row">
+        <input id="tickSpeed" type="range" min="0.1" max="3" step="0.05" value="1">
+        <div style="width:46px;text-align:center;" id="speedLabel">1x</div>
+      </div>
+
+      <div style="display:flex;gap:8px;">
+        <button id="saveBtn" class="primary">Save (local)</button>
+        <button id="downloadBtn">Export</button>
+        <input id="fileInput" type="file" accept="application/json" style="display:none">
+        <button id="loadBtn">Load (local)</button>
+      </div>
+
+      <div class="muted" style="margin-top:6px;">Tip: Hold Ctrl/Cmd while clicking "Load (local)" to import a saved JSON file instead of loading from localStorage.</div>
+
+      <div id="credits">
+        Credits:<br>
+        <strong>@slee.pee on Discord</strong><br>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hex entry modal -->
+  <div id="hexModalBackdrop" class="modal-backdrop" role="dialog" aria-hidden="true">
+    <div class="modal" role="document" aria-label="Hex color picker">
+      <h4>Enter hex color</h4>
+      <div class="row">
+        <input id="hexInput" type="text" maxlength="7" placeholder="#RRGGBB" />
+      </div>
+      <div class="error" id="hexError">Enter a valid hex code like #1A2B3C</div>
+      <div class="actions">
+        <button id="hexOpenSpectrum" type="button">Open spectrum</button>
+        <button id="hexCancel" type="button">Cancel</button>
+        <button id="hexOk" class="primary" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- iro.js spectrum modal -->
+  <div id="iroBackdrop" aria-hidden="true">
+    <div id="iroModal">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <strong>Select color</strong>
+        <div style="display:flex;gap:8px;">
+          <button id="iroCancel">Cancel</button>
+          <button id="iroOk" class="primary">OK</button>
+        </div>
+      </div>
+      <div id="iroContainer"></div>
+    </div>
+  </div>
+
+  <div id="canvasWrap">
+    <canvas id="world"></canvas>
+    <canvas id="overlay"></canvas>
+  </div>
+
+  <!-- Load Matter.js then iro.js, then the app script -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@jaames/iro@5/dist/iro.min.js"></script>
+
+  <script>
+  (function () {
+    // Ensure Matter is present
+    if (typeof Matter === 'undefined') {
+      console.error('Matter.js not loaded.');
+      return;
+    }
+
+    // Matter aliases
+    const { Engine, Render, Composite, Bodies, Body, Constraint, Mouse, MouseConstraint, Events, Query, Vector } = Matter;
+
+    // DOM refs
+    const gui = document.getElementById('gui');
+    const canvas = document.getElementById('world');
+    const overlay = document.getElementById('overlay');
+
+    const objType = document.getElementById('objType');
+    const boxProps = document.getElementById('boxProps'), circleProps = document.getElementById('circleProps'), ropeProps = document.getElementById('ropeProps'), gunProps = document.getElementById('gunProps');
+    const boxW = document.getElementById('boxW'), boxH = document.getElementById('boxH'), boxDensity = document.getElementById('boxDensity'), boxFriction = document.getElementById('boxFriction'), boxRest = document.getElementById('boxRest');
+    const circleR = document.getElementById('circleR'), circleDensity = document.getElementById('circleDensity'), circleFriction = document.getElementById('circleFriction'), circleRest = document.getElementById('circleRest');
+    const ropeSeg = document.getElementById('ropeSeg'), ropeLen = document.getElementById('ropeLen'), ropeThick = document.getElementById('ropeThick'), ropeStiff = document.getElementById('ropeStiff');
+    const gunDensityInput = document.getElementById('gunDensity'), gunRateInput = document.getElementById('gunRate'), gunSpeedInput = document.getElementById('gunSpeed');
+
+    const spawnBtn = document.getElementById('spawnBtn'), clearBtn = document.getElementById('clearBtn');
+    const spawnModeBtn = document.getElementById('spawnModeBtn'), deleteBtn = document.getElementById('deleteBtn');
+
+    const tickSpeedInput = document.getElementById('tickSpeed'), speedLabel = document.getElementById('speedLabel');
+
+    const saveBtn = document.getElementById('saveBtn'), downloadBtn = document.getElementById('downloadBtn'), loadBtn = document.getElementById('loadBtn'), fileInput = document.getElementById('fileInput');
+
+    // Color UI
+    const colorBtn = document.getElementById('colorBtn');
+    const colorInput = document.getElementById('colorInput'); // native fallback
+    const colorHexDiv = document.getElementById('colorHex');
+
+    // Hex modal
+    const hexModalBackdrop = document.getElementById('hexModalBackdrop');
+    const hexInput = document.getElementById('hexInput');
+    const hexOk = document.getElementById('hexOk');
+    const hexCancel = document.getElementById('hexCancel');
+    const hexOpenSpectrum = document.getElementById('hexOpenSpectrum');
+    const hexError = document.getElementById('hexError');
+
+    // iro modal (spectrum)
+    const iroBackdrop = document.getElementById('iroBackdrop');
+    const iroContainer = document.getElementById('iroContainer');
+    const iroOk = document.getElementById('iroOk');
+    const iroCancel = document.getElementById('iroCancel');
+
+    // Canvas sizing helper
+    function resizeCanvases() {
+      const w = Math.max(600, window.innerWidth - gui.offsetWidth);
+      const h = Math.max(480, window.innerHeight);
+      canvas.width = w; canvas.height = h; canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+      overlay.width = w; overlay.height = h; overlay.style.width = w + 'px'; overlay.style.height = h + 'px';
+      if (render && render.canvas) {
+        render.options.width = w; render.options.height = h;
+        render.canvas.width = w; render.canvas.height = h;
+      }
+    }
+    window.addEventListener('resize', () => { resizeCanvases(); ensureBounds(); });
+
+    // Matter setup
+    const engine = Engine.create();
+    engine.positionIterations = 28; engine.velocityIterations = 28; engine.constraintIterations = 12;
+
+    const render = Render.create({
+      canvas: canvas,
+      engine: engine,
+      options: { width: 800, height: 600, wireframes: false, background: '#0f1113', showAngleIndicator: false }
+    });
+
+    // State
+    const bullets = new Set();
+    const muzzleFlashes = [];
+    const ropes = [];
+
+    // Bounds container
+    let bounds = { left: null, right: null, top: null, floor: null };
+
+    function ensureBounds() {
+      // Remove previous bounds
+      const all = Composite.allBodies(engine.world).slice();
+      for (const b of all) {
+        if (b && b.isBound) {
+          try { Composite.remove(engine.world, b); } catch (e) {}
+        }
+      }
+      const W = canvas.width, H = canvas.height; const wallThick = 80;
+      bounds.left = Bodies.rectangle(-wallThick / 2, H / 2, wallThick, H + 2 * wallThick, { isStatic: true, label: 'wall', isBound: true });
+      bounds.right = Bodies.rectangle(W + wallThick / 2, H / 2, wallThick, H + 2 * wallThick, { isStatic: true, label: 'wall', isBound: true });
+      bounds.top = Bodies.rectangle(W / 2, -wallThick / 2, W + 2 * wallThick, wallThick, { isStatic: true, label: 'wall', isBound: true });
+      const floorH = 12;
+      bounds.floor = Bodies.rectangle(W / 2, H - floorH / 2, W, floorH, { isStatic: true, label: 'floor', isBound: true, render: { fillStyle: '#222' } });
+      Composite.add(engine.world, [bounds.left, bounds.right, bounds.top, bounds.floor]);
+    }
+
+    // Rope helper
+    function createRope(opts) {
+      const segs = Math.max(2, Math.floor(opts.segments));
+      const segLen = Math.max(12, opts.segLength);
+      const thick = Math.max(2, opts.thickness);
+      const stiff = Math.max(0.01, Math.min(1, opts.stiffness));
+      const pivot = Bodies.circle(opts.x, opts.y, Math.max(6, Math.round(thick * 0.9)), { isStatic: true, label: 'ropePivot' });
+      Composite.add(engine.world, pivot);
+      const nodes = [], constraints = [];
+      for (let i = 0; i < segs; i++) {
+        const nx = opts.x, ny = opts.y + (i + 1) * segLen;
+        const node = Bodies.circle(nx, ny, Math.max(4, Math.round(thick * 0.5)), { label: 'ropeNode', friction: 0.05, frictionAir: 0.002, mass: 0.02 });
+        Composite.add(engine.world, node); nodes.push(node);
+        const c = i === 0
+          ? Constraint.create({ bodyA: pivot, pointA: { x: 0, y: 0 }, bodyB: node, pointB: { x: 0, y: 0 }, length: segLen, stiffness: stiff, damping: 0.02 })
+          : Constraint.create({ bodyA: nodes[i - 1], bodyB: node, length: segLen, stiffness: stiff, damping: 0.02 });
+        Composite.add(engine.world, c); constraints.push(c);
+      }
+      const rope = { pivot, nodes, constraints, thickness: thick, segLen, stiffness: stiff };
+      ropes.push(rope); return rope;
+    }
+
+    // Spawners use chosen color
+    function spawnBox(pos, opts) { const color = (opts && opts.color) ? opts.color : '#6fb8ff'; const b = Bodies.rectangle(pos.x, pos.y, opts.w, opts.h, { density: opts.density, friction: opts.friction, restitution: opts.restitution, frictionAir: 0.001, label: 'box', render: { fillStyle: color } }); Composite.add(engine.world, b); return b; }
+    function spawnCircle(pos, opts) { const color = (opts && opts.color) ? opts.color : '#6fb8ff'; const c = Bodies.circle(pos.x, pos.y, opts.r, { density: opts.density, friction: opts.friction, restitution: opts.restitution, frictionAir: 0.0008, label: 'circle', render: { fillStyle: color } }); Composite.add(engine.world, c); return c; }
+    function spawnTriangle(pos, opts) { const color = (opts && opts.color) ? opts.color : '#6fb8ff'; const size = Math.max(8, opts.w || 64); const t = Bodies.polygon(pos.x, pos.y, 3, size / 1.6, { density: opts.density, friction: opts.friction, restitution: opts.restitution, label: 'triangle', render: { fillStyle: color } }); Composite.add(engine.world, t); return t; }
+    function spawnPlank(pos, opts) { const color = (opts && opts.color) ? opts.color : '#6fb8ff'; const p = Bodies.rectangle(pos.x, pos.y, Math.max(40, opts.w || 160), Math.max(8, opts.h || 24), { density: opts.density, friction: opts.friction, restitution: opts.restitution, label: 'plank', render: { fillStyle: color } }); Composite.add(engine.world, p); return p; }
+    function spawnStaticBox(pos, opts) { const color = (opts && opts.color) ? opts.color : '#888'; const s = Bodies.rectangle(pos.x, pos.y, opts.w, opts.h, { isStatic: true, label: 'staticBox', render: { fillStyle: color } }); Composite.add(engine.world, s); return s; }
+    function spawnGun(pos, density) { const estH = 36; const floorTop = bounds.floor.position.y - 12 / 2; const y = Math.min(pos.y, floorTop - estH / 2 - 2); const x = Math.max(50, Math.min(canvas.width - 50, pos.x)); const gun = Bodies.rectangle(x, y, 90, 26, { density: density, friction: 0.6, frictionAir: 0.02, restitution: 0.08, label: 'gun', render: { fillStyle: '#aaa' } }); Body.setAngle(gun, -0.18); Composite.add(engine.world, gun); return gun; }
+
+    // Bullets
+    function fireBulletFrom(gunBody, speed) {
+      if (!gunBody) return;
+      const localTip = { x: 45, y: 0 };
+      const cos = Math.cos(gunBody.angle), sin = Math.sin(gunBody.angle);
+      const tip = { x: gunBody.position.x + localTip.x * cos - localTip.y * sin, y: gunBody.position.y + localTip.x * sin + localTip.y * cos };
+      const vel = { x: Math.cos(gunBody.angle) * speed, y: Math.sin(gunBody.angle) * speed };
+      const bullet = Bodies.circle(tip.x + vel.x * 0.02, tip.y + vel.y * 0.02, 6, { density: 0.001, frictionAir: 0, restitution: 0.2, label: 'bullet', render: { fillStyle: '#fff' } });
+      Body.setVelocity(bullet, vel); Composite.add(engine.world, bullet); bullets.add(bullet);
+      muzzleFlashes.push({ x: tip.x, y: tip.y, life: 0, r: 14 }); return bullet;
+    }
+    function removeBullet(b) { if (!b) return; bullets.delete(b); try { Composite.remove(engine.world, b); } catch (e) {} }
+
+    // Deformation helpers
+    function pointSegmentProjection(a, b, p) { const ab = Vector.sub(b, a); const ap = Vector.sub(p, a); const abLen2 = ab.x * ab.x + ab.y * ab.y; const t = abLen2 === 0 ? 0 : Math.max(0, Math.min(1, (ap.x * ab.x + ap.y * ab.y) / abLen2)); return { point: Vector.add(a, Vector.mult(ab, t)), t }; }
+    function deformBodyAt(body, worldPoint, impactRadius) {
+      if (!body || body.isStatic) return;
+      if (['staticBox', 'floor', 'wall'].includes(body.label)) return;
+      if (!body.vertices || body.vertices.length < 3) return;
+      let verts = body.vertices.map(v => ({ x: v.x, y: v.y }));
+      const extendedRadius = impactRadius * 1.2;
+      let anyClose = verts.some(v => Math.hypot(v.x - worldPoint.x, v.y - worldPoint.y) <= impactRadius);
+      if (!anyClose) {
+        let best = { dist: Infinity, segIndex: -1, proj: null };
+        for (let i = 0; i < verts.length; i++) {
+          const a = verts[i], bb = verts[(i + 1) % verts.length];
+          const proj = pointSegmentProjection(a, bb, worldPoint);
+          const d = Math.hypot(proj.point.x - worldPoint.x, proj.point.y - worldPoint.y);
+          if (d < best.dist) { best.dist = d; best.segIndex = i; best.proj = proj.point; }
+        }
+        if (best.segIndex >= 0 && best.dist <= extendedRadius) verts.splice(best.segIndex + 1, 0, { x: best.proj.x, y: best.proj.y });
+      }
+      const newVerts = verts.map(v => {
+        const d = Math.hypot(v.x - worldPoint.x, v.y - worldPoint.y);
+        const falloff = Math.max(0, 1 - d / extendedRadius);
+        if (falloff <= 0) return v;
+        const dir = { x: worldPoint.x - v.x, y: worldPoint.y - v.y };
+        const nd = Math.hypot(dir.x, dir.y) || 1; dir.x /= nd; dir.y /= nd;
+        const strength = (impactRadius * 0.25) * falloff;
+        return { x: v.x + dir.x * strength, y: v.y + dir.y * strength };
+      });
+      try { Body.setVertices(body, newVerts); } catch (e) {}
+    }
+
+    // Collisions
+    Events.on(engine, 'collisionStart', function (ev) {
+      for (const pair of ev.pairs) {
+        const a = pair.bodyA, b = pair.bodyB;
+        if (a.label === 'bullet' && b.label !== 'bullet') {
+          const impact = (pair.collision && pair.collision.supports && pair.collision.supports[0]) || a.position;
+          deformBodyAt(b, impact, 28 + Math.random() * 12); removeBullet(a);
+        } else if (b.label === 'bullet' && a.label !== 'bullet') {
+          const impact = (pair.collision && pair.collision.supports && pair.collision.supports[0]) || b.position;
+          deformBodyAt(a, impact, 28 + Math.random() * 12); removeBullet(b);
+        }
+      }
+    });
+
+    Events.on(engine, 'afterUpdate', function () {
+      const toRem = [];
+      bullets.forEach(b => {
+        if (!b) toRem.push(b);
+        else if (b.position.x < -400 || b.position.x > canvas.width + 400 || b.position.y < -400 || b.position.y > canvas.height + 400) toRem.push(b);
+      });
+      toRem.forEach(removeBullet);
+      for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+        muzzleFlashes[i].life = (muzzleFlashes[i].life || 0) + 1;
+        if (muzzleFlashes[i].life > 12) muzzleFlashes.splice(i, 1);
+      }
+    });
+
+    // Important runtime vars
+    let mouse = null, mouseConstraint = null, draggingRope = null, draggingStatic = null, gunPivotConstraint = null, gunFireTimer = null;
+
+    // Initialize sizing + bounds before creating mouse constraint
+    resizeCanvases(); ensureBounds();
+
+    // Mouse & interactions
+    mouse = Mouse.create(render.canvas);
+    mouseConstraint = MouseConstraint.create(engine, { mouse, constraint: { stiffness: 0.18, render: { visible: false } } });
+    Composite.add(engine.world, mouseConstraint);
+    render.mouse = mouse;
+
+    Events.on(mouseConstraint, 'mousedown', function (e) {
+      const mp = e.mouse.position;
+      for (const r of ropes) { if (Query.point([r.pivot], mp).length) { draggingRope = r; if (mouseConstraint && mouseConstraint.constraint) mouseConstraint.constraint.body = null; return; } }
+      const bodiesAt = Query.point(Composite.allBodies(engine.world), mp);
+      for (const b of bodiesAt) { if (b.label === 'staticBox') { draggingStatic = b; if (mouseConstraint && mouseConstraint.constraint) mouseConstraint.constraint.body = null; return; } }
+      for (const b of bodiesAt) { if (b.label === 'gun') { attachGunWithLocalPivot(b, mp); return; } }
+    });
+    Events.on(mouseConstraint, 'mousemove', function (e) { if (draggingRope) Body.setPosition(draggingRope.pivot, e.mouse.position); if (draggingStatic) Body.setPosition(draggingStatic, e.mouse.position); });
+
+    // Stop firing & detach on mouse up (fix gun sticking)
+    Events.on(mouseConstraint, 'mouseup', function () {
+      draggingRope = null; draggingStatic = null;
+      detachGun();
+    });
+
+    // Gun attach/detach
+    function attachGunWithLocalPivot(gunBody, worldPoint) {
+      if (gunPivotConstraint) return;
+      const rel = Vector.sub(worldPoint, gunBody.position);
+      const local = Vector.rotate(rel, -gunBody.angle);
+      gunPivotConstraint = Constraint.create({ pointA: { x: worldPoint.x, y: worldPoint.y }, bodyB: gunBody, pointB: { x: local.x, y: local.y }, length: 0, stiffness: 0.95 });
+      Composite.add(engine.world, gunPivotConstraint);
+      if (mouseConstraint && mouseConstraint.constraint) mouseConstraint.constraint.body = null;
+      const rate = Math.max(40, Number(gunRateInput.value));
+      const speed = Math.max(6, Number(gunSpeedInput.value));
+      if (gunFireTimer) { try { clearInterval(gunFireTimer); } catch (e) {} gunFireTimer = null; }
+      gunFireTimer = setInterval(() => fireBulletFrom(gunBody, speed), rate);
+    }
+    function detachGun() {
+      if (gunPivotConstraint) { try { Composite.remove(engine.world, gunPivotConstraint); } catch (e) {} gunPivotConstraint = null; }
+      if (gunFireTimer) { try { clearInterval(gunFireTimer); } catch (e) {} gunFireTimer = null; }
+    }
+    Events.on(engine, 'beforeUpdate', function () {
+      if (gunPivotConstraint && mouse) {
+        gunPivotConstraint.pointA.x = mouse.position.x;
+        gunPivotConstraint.pointA.y = mouse.position.y;
+      }
+    });
+
+    // Overlay drawing
+    const octx = overlay.getContext('2d');
+    function overlayLoop() {
+      octx.clearRect(0, 0, overlay.width, overlay.height);
+      for (const r of ropes) {
+        octx.beginPath(); octx.moveTo(r.pivot.position.x, r.pivot.position.y);
+        for (const n of r.nodes) octx.lineTo(n.position.x, n.position.y);
+        octx.lineWidth = r.thickness; octx.strokeStyle = '#fff'; octx.lineCap = 'round'; octx.lineJoin = 'round'; octx.stroke();
+        for (const n of r.nodes) {
+          octx.beginPath(); octx.fillStyle = 'rgba(255,255,255,0.14)'; octx.arc(n.position.x, n.position.y, Math.max(4, r.thickness * 0.5), 0, Math.PI * 2); octx.fill();
+          octx.strokeStyle = 'rgba(255,255,255,0.08)'; octx.lineWidth = 1; octx.stroke();
+        }
+        octx.beginPath(); octx.fillStyle = '#ff4d4d'; octx.arc(r.pivot.position.x, r.pivot.position.y, Math.max(6, Math.round(r.thickness * 0.9)) + 2, 0, Math.PI * 2); octx.fill();
+      }
+      for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+        const m = muzzleFlashes[i]; const a = Math.max(0, 1 - (m.life || 0) / 10);
+        octx.beginPath(); octx.fillStyle = `rgba(255,210,90,${0.9 * a})`; octx.arc(m.x, m.y, (m.r || 14) * a * 1.2, 0, Math.PI * 2); octx.fill();
+      }
+      const allBodies = Composite.allBodies(engine.world);
+      for (const b of allBodies) {
+        if (b.label === 'gun') drawGunOverlay(b);
+      }
+      requestAnimationFrame(overlayLoop);
+    }
+    function drawGunOverlay(body) {
+      const cx = body.position.x, cy = body.position.y, a = body.angle;
+      octx.save(); octx.translate(cx, cy); octx.rotate(a);
+      roundRectFill(octx, -45, -7, 90, 14, 4, '#bdbdbd');
+      octx.fillStyle = '#8f8f8f'; octx.fillRect(6, -6, 48, 8);
+      roundRectFill(octx, -28, 6, 34, 18, 4, '#5c5c5c');
+      octx.strokeStyle = 'rgba(0,0,0,0.35)'; octx.lineWidth = 1.2; octx.strokeRect(-45, -12, 90, 24);
+      octx.restore();
+    }
+    function roundRectFill(ctx, x, y, w, h, r, color) {
+      ctx.fillStyle = color || '#fff';
+      ctx.beginPath();
+      if (typeof r === 'number') r = { tl: r, tr: r, br: r, bl: r };
+      ctx.moveTo(x + r.tl, y);
+      ctx.lineTo(x + w - r.tr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r.tr);
+      ctx.lineTo(x + w, y + h - r.br);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
+      ctx.lineTo(x + r.bl, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r.bl);
+      ctx.lineTo(x, y + r.tl);
+      ctx.quadraticCurveTo(x, y, x + r.tl, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // GUI behavior
+    function updatePropVisibility() {
+      boxProps.style.display = (objType.value === 'box' || objType.value === 'staticBox' || objType.value === 'triangle' || objType.value === 'plank') ? '' : 'none';
+      circleProps.style.display = (objType.value === 'circle') ? '' : 'none';
+      ropeProps.style.display = (objType.value === 'rope') ? '' : 'none';
+      gunProps.style.display = (objType.value === 'gun') ? '' : 'none';
+    }
+    objType.addEventListener('change', updatePropVisibility);
+    updatePropVisibility();
+
+    // Color UI helpers
+    function normalizeHex(h) { if (typeof h !== 'string') return null; h = h.trim(); if (!h) return null; if (h[0] !== '#') h = '#' + h; if (!/^#[0-9A-Fa-f]{6}$/.test(h)) return null; return h.toUpperCase(); }
+    function setColorUI(hex) {
+      const norm = normalizeHex(hex);
+      if (!norm) return;
+      colorInput.value = norm;
+      colorHexDiv.textContent = norm;
+      colorBtn.style.background = norm;
+      // contrast for text
+      const c = norm.slice(1);
+      const r = parseInt(c.substring(0,2),16), g = parseInt(c.substring(2,4),16), b = parseInt(c.substring(4,6),16);
+      const l = (0.299*r + 0.587*g + 0.114*b);
+      colorHexDiv.style.color = l > 160 ? '#000' : '#fff';
+    }
+    // initialize
+    setColorUI(colorInput.value);
+
+    // When native input changes, reflect immediately
+    colorInput.addEventListener('input', (e) => { setColorUI(e.target.value); });
+
+    // color button opens hex modal
+    colorBtn.addEventListener('click', () => {
+      hexError.style.display = 'none';
+      hexInput.value = colorInput.value.toUpperCase();
+      hexModalBackdrop.style.display = 'flex';
+      hexModalBackdrop.setAttribute('aria-hidden', 'false');
+      hexInput.focus();
+      hexInput.select();
+    });
+
+    function closeHexModal() {
+      hexModalBackdrop.style.display = 'none';
+      hexModalBackdrop.setAttribute('aria-hidden', 'true');
+    }
+    hexCancel.addEventListener('click', closeHexModal);
+    hexModalBackdrop.addEventListener('click', (e) => { if (e.target === hexModalBackdrop) closeHexModal(); });
+
+    // clicking "Open spectrum" opens iro.js modal (spectrum)
+    let iroPicker = null;
+    hexOpenSpectrum.addEventListener('click', () => {
+      closeHexModal();
+      // show iro modal
+      iroBackdrop.style.display = 'flex';
+      iroBackdrop.setAttribute('aria-hidden', 'false');
+
+      // init picker if not already
+      if (!iroPicker) {
+        // create new picker inside iroContainer as a color wheel + slider layout (spectrum)
+        iroPicker = new iro.ColorPicker('#iroContainer', {
+          width: Math.min(320, Math.max(240, window.innerWidth * 0.35)),
+          layout: [
+            { component: iro.ui.Wheel, options: {} },
+            { component: iro.ui.Slider, options: { sliderType: 'value' } }
+          ]
+        });
+      }
+      // set initial color
+      try { iroPicker.color.set(colorInput.value); } catch (e) {}
+    });
+
+    // iro modal actions
+    iroOk.addEventListener('click', () => {
+      if (!iroPicker) return;
+      const hex = iroPicker.color.hexString;
+      setColorUI(hex);
+      iroBackdrop.style.display = 'none';
+      iroBackdrop.setAttribute('aria-hidden', 'true');
+    });
+    iroCancel.addEventListener('click', () => {
+      iroBackdrop.style.display = 'none';
+      iroBackdrop.setAttribute('aria-hidden', 'true');
+    });
+    // close on backdrop click
+    iroBackdrop.addEventListener('click', (e) => { if (e.target === iroBackdrop) { iroBackdrop.style.display = 'none'; iroBackdrop.setAttribute('aria-hidden', 'true'); } });
+
+    // hex OK handler
+    function handleHexOk() {
+      const val = hexInput.value.trim();
+      const norm = normalizeHex(val);
+      if (!norm) {
+        hexError.style.display = 'block';
+        hexInput.focus();
+        return;
+      }
+      hexError.style.display = 'none';
+      setColorUI(norm);
+      closeHexModal();
+    }
+    hexOk.addEventListener('click', handleHexOk);
+    hexInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleHexOk();
+      else if (e.key === 'Escape') closeHexModal();
+    });
+
+    // Spawn selected uses colorInput.value
+    function spawnSelectedAt(pos) {
+      const t = objType.value;
+      const color = colorInput.value || '#6fb8ff';
+      if (t === 'box') spawnBox(pos, { w: Number(boxW.value), h: Number(boxH.value), density: Number(boxDensity.value), friction: Number(boxFriction.value), restitution: Number(boxRest.value), color });
+      else if (t === 'circle') spawnCircle(pos, { r: Number(circleR.value), density: Number(circleDensity.value), friction: Number(circleFriction.value), restitution: Number(circleRest.value), color });
+      else if (t === 'triangle') spawnTriangle(pos, { w: Number(boxW.value), density: Number(boxDensity.value), friction: Number(boxFriction.value), restitution: Number(boxRest.value), color });
+      else if (t === 'plank') spawnPlank(pos, { w: Number(boxW.value) * 2, h: Number(boxH.value) * 0.5, density: Number(boxDensity.value), friction: Number(boxFriction.value), restitution: Number(boxRest.value), color });
+      else if (t === 'staticBox') spawnStaticBox(pos, { w: Number(boxW.value), h: Number(boxH.value), color });
+      else if (t === 'rope') createRope({ x: pos.x, y: pos.y, segments: Number(ropeSeg.value), segLength: Number(ropeLen.value), thickness: Number(ropeThick.value), stiffness: Number(ropeStiff.value) });
+      else if (t === 'gun') spawnGun(pos, Number(gunDensityInput.value));
+    }
+
+    spawnBtn.addEventListener('click', function () {
+      const rect = canvas.getBoundingClientRect();
+      const pos = (mouse && (mouse.position.x || mouse.position.y)) ? { x: mouse.position.x, y: mouse.position.y } : { x: rect.width / 2, y: 120 };
+      spawnSelectedAt(pos);
+    });
+
+    // Spawn-on-press
+    let spawnMode = false, isSpawning = false, lastSpawnTime = 0;
+    const spawnMinInterval = 60;
+    spawnModeBtn.addEventListener('click', function () {
+      spawnMode = !spawnMode;
+      spawnModeBtn.classList.toggle('active', spawnMode);
+      spawnModeBtn.textContent = spawnMode ? 'Spawn Mode: ON' : 'Spawn Mode';
+      if (spawnMode) { deleteMode = false; deleteBtn.classList.remove('active'); deleteBtn.textContent = 'Delete Mode'; }
+    });
+
+    canvas.addEventListener('mousedown', function (e) {
+      if (e.button !== 0) return;
+      if (!spawnMode) return;
+      if (deleteMode) return;
+      isSpawning = true; lastSpawnTime = 0;
+      const rect = canvas.getBoundingClientRect();
+      spawnSelectedAt({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      lastSpawnTime = performance.now();
+    });
+    canvas.addEventListener('mousemove', function (e) {
+      if (!isSpawning) return;
+      const now = performance.now(); if (now - lastSpawnTime < spawnMinInterval) return;
+      const rect = canvas.getBoundingClientRect();
+      spawnSelectedAt({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      lastSpawnTime = now;
+    });
+    window.addEventListener('mouseup', function () { isSpawning = false; });
+    canvas.addEventListener('mouseleave', function () { isSpawning = false; });
+
+    // Clear
+    clearBtn.addEventListener('click', function () {
+      while (ropes.length) {
+        const r = ropes.pop();
+        try { Composite.remove(engine.world, r.pivot); r.nodes.forEach(n => Composite.remove(engine.world, n)); r.constraints.forEach(c => Composite.remove(engine.world, c)); } catch (e) {}
+      }
+      const allBodies = Composite.allBodies(engine.world).slice();
+      for (const b of allBodies) {
+        if (!b) continue;
+        if (b.isBound) continue;
+        try { Composite.remove(engine.world, b); } catch (e) {}
+      }
+      const allCons = Composite.allConstraints(engine.world).slice();
+      for (const c of allCons) {
+        if (c === (mouseConstraint && mouseConstraint.constraint)) continue;
+        try { Composite.remove(engine.world, c); } catch (e) {}
+      }
+      bullets.clear(); muzzleFlashes.length = 0; detachGun();
+    });
+
+    // Delete mode
+    let deleteMode = false, hoveredBody = null;
+    deleteBtn.addEventListener('click', function () {
+      deleteMode = !deleteMode;
+      deleteBtn.classList.toggle('active', deleteMode);
+      deleteBtn.textContent = deleteMode ? 'Delete Mode: ON' : 'Delete Mode';
+      hoveredBody = null;
+      if (deleteMode) { spawnMode = false; spawnModeBtn.classList.remove('active'); spawnModeBtn.textContent = 'Spawn Mode'; }
+    });
+
+    canvas.addEventListener('mousemove', function (e) {
+      if (!deleteMode) return;
+      const rect = canvas.getBoundingClientRect();
+      const p = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      const bodies = Composite.allBodies(engine.world);
+      const hits = Query.point(bodies, p);
+      hoveredBody = null;
+      if (hits && hits.length) {
+        for (const b of hits) {
+          if (b.isBound) continue;
+          hoveredBody = b; break;
+        }
+      }
+    });
+
+    canvas.addEventListener('mousedown', function (e) {
+      if (!deleteMode) return;
+      if (e.button !== 0) return;
+      if (!hoveredBody) return;
+      if (hoveredBody.label === 'ropePivot' || hoveredBody.label === 'ropeNode') {
+        const idx = ropes.findIndex(r => r.pivot === hoveredBody || r.nodes.includes(hoveredBody));
+        if (idx !== -1) {
+          const r = ropes.splice(idx, 1)[0];
+          try { Composite.remove(engine.world, r.pivot); r.nodes.forEach(n => Composite.remove(engine.world, n)); r.constraints.forEach(c => Composite.remove(engine.world, c)); } catch (e) {}
+          hoveredBody = null; return;
+        }
+      }
+      if (hoveredBody.label === 'gun' && gunPivotConstraint && gunPivotConstraint.bodyB === hoveredBody) detachGun();
+      try { Composite.remove(engine.world, hoveredBody); } catch (e) {}
+      hoveredBody = null;
+    });
+    canvas.addEventListener('mouseleave', function () { if (deleteMode) hoveredBody = null; });
+
+    // Simulation speed
+    let simSpeed = parseFloat(tickSpeedInput.value) || 1;
+    tickSpeedInput.addEventListener('input', () => { simSpeed = parseFloat(tickSpeedInput.value); speedLabel.textContent = simSpeed.toFixed(2) + 'x'; });
+    speedLabel.textContent = simSpeed.toFixed(2) + 'x';
+
+    // Saving & Loading
+    function serializeSimulation() {
+      const bodies = Composite.allBodies(engine.world).filter(b => {
+        if (!b) return false;
+        if (b.isBound) return false;
+        if (b.label === 'ropePivot' || b.label === 'ropeNode') return false;
+        if (b.label === 'bullet') return false;
+        return true;
+      }).map(b => ({
+        label: b.label,
+        position: { x: b.position.x, y: b.position.y },
+        angle: b.angle,
+        circleRadius: b.circleRadius || 0,
+        boundsSize: { w: b.bounds.max.x - b.bounds.min.x, h: b.bounds.max.y - b.bounds.min.y },
+        density: b.density,
+        friction: b.friction,
+        restitution: b.restitution,
+        frictionAir: b.frictionAir,
+        render: b.render
+      }));
+
+      const ropesData = ropes.map(r => ({
+        pivot: { x: r.pivot.position.x, y: r.pivot.position.y },
+        segments: r.nodes.length,
+        segLength: r.segLen,
+        thickness: r.thickness,
+        stiffness: r.stiffness
+      }));
+
+      return JSON.stringify({ bodies, ropes: ropesData });
+    }
+
+    function clearForLoad() { clearBtn.click(); }
+
+    function loadSimulation(jsonStr) {
+      try {
+        const data = JSON.parse(jsonStr);
+        clearForLoad();
+        ensureBounds();
+        if (Array.isArray(data.bodies)) {
+          data.bodies.forEach(b => {
+            const pos = b.position; const label = b.label;
+            const color = (b.render && b.render.fillStyle) ? b.render.fillStyle : colorInput.value || '#6fb8ff';
+            if (label === 'box') spawnBox(pos, { w: b.boundsSize.w || 64, h: b.boundsSize.h || 48, density: b.density || 0.0012, friction: b.friction || 0.6, restitution: b.restitution || 0.05, color });
+            else if (label === 'circle') spawnCircle(pos, { r: b.circleRadius || Math.max(8, (b.boundsSize.w || 56) / 2), density: b.density || 0.0012, friction: b.friction || 0.02, restitution: b.restitution || 0.25, color });
+            else if (label === 'triangle') spawnTriangle(pos, { w: b.boundsSize.w || 64, density: b.density || 0.0012, friction: b.friction || 0.6, restitution: b.restitution || 0.05, color });
+            else if (label === 'plank') spawnPlank(pos, { w: b.boundsSize.w || 160, h: b.boundsSize.h || 24, density: b.density || 0.0012, friction: b.friction || 0.6, restitution: b.restitution || 0.05, color });
+            else if (label === 'staticBox') spawnStaticBox(pos, { w: b.boundsSize.w || 64, h: b.boundsSize.h || 48, color });
+            else if (label === 'gun') spawnGun(pos, b.density || 0.006);
+            else spawnBox(pos, { w: b.boundsSize.w || 64, h: b.boundsSize.h || 48, density: b.density || 0.0012, friction: b.friction || 0.6, restitution: b.restitution || 0.05, color });
+          });
+        }
+        if (Array.isArray(data.ropes)) {
+          data.ropes.forEach(r => createRope({ x: r.pivot.x, y: r.pivot.y, segments: r.segments, segLength: r.segLength, thickness: r.thickness, stiffness: r.stiffness }));
+        }
+      } catch (e) {
+        console.error(e);
+        alert('Failed to load simulation: invalid data.');
+      }
+    }
+
+    saveBtn.addEventListener('click', () => {
+      try { const dataStr = serializeSimulation(); localStorage.setItem('physicsSandboxSave', dataStr); alert('Saved to localStorage.'); } catch (e) { console.error(e); alert('Save failed.'); }
+    });
+
+    loadBtn.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey) { fileInput.click(); return; }
+      const str = localStorage.getItem('physicsSandboxSave');
+      if (!str) { alert('No saved state found in localStorage. Hold Ctrl/Cmd and click "Load" to import file.'); return; }
+      loadSimulation(str);
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      try {
+        const dataStr = serializeSimulation();
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = 'physics-sandbox-save.json';
+        document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      } catch (e) { console.error(e); alert('Export failed.'); }
+    });
+
+    fileInput.addEventListener('change', (ev) => {
+      const f = ev.target.files && ev.target.files[0]; if (!f) return;
+      const reader = new FileReader();
+      reader.onload = function () { loadSimulation(reader.result); };
+      reader.readAsText(f); fileInput.value = '';
+    });
+
+    // Main loop (defensive)
+    let lastTime = 0;
+    function mainLoop(time) {
+      try {
+        if (!lastTime) lastTime = time;
+        let delta = time - lastTime;
+        delta = Math.min(delta, 40);
+        Engine.update(engine, delta * simSpeed);
+        Render.world(render);
+        lastTime = time;
+      } catch (err) {
+        console.error('Frame error:', err);
+      }
+      requestAnimationFrame(mainLoop);
+    }
+
+    // Initial
+    ensureBounds();
+    createRope({ x: 160, y: 140, segments: 6, segLength: 80, thickness: 10, stiffness: 0.95 });
+
+    requestAnimationFrame(overlayLoop);
+    requestAnimationFrame(mainLoop);
+
+    // Keyboard helper
+    window.addEventListener('keydown', function (e) {
+      if (e.code === 'Space') {
+        for (const r of ropes) Body.setPosition(r.pivot, { x: canvas.width / 2, y: 140 });
+        e.preventDefault();
+      }
+    });
+
+    // Cleanup
+    window.addEventListener('beforeunload', () => { try { if (gunFireTimer) clearInterval(gunFireTimer); } catch (e) {} });
+
+    // Debug helpers
+    window._createRope = createRope;
+    window._deform = deformBodyAt;
+
+    // Expose color setter for console use
+    window._setColor = setColorUI;
+
+  })();
+  </script>
+</body>
+</html>
