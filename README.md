@@ -8,4 +8,4 @@ Common Bugs-
 (When picking up a gun with your cursor after already using it there is a high chance its angular velocity goes crazy and itll spin really fast around your mouse)
 (The simulation speed is kinda broken in a weird but im too lazy to fix it)
 
-Everything made by Me
+**__Everything made by Me__**
